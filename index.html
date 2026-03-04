@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pay2Play Clone - HTML Only</title>
+    <style>
+        /* STYLE GLOBAL */
+        body, html {
+            margin: 0; padding: 0; height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background-color: #87CEEB; /* Bleu ciel de l'image */
+        }
+
+        /* ZONE DE JEU (CANVAS) */
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: calc(100vh - 260px);
+            cursor: crosshair;
+        }
+
+        /* INTERFACE DU BAS */
+        #ui-container {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 260px;
+            background-color: #568b50; /* Vert foncé bordure */
+            border-top: 5px solid #2e4d2a;
+            display: flex;
+            padding: 10px;
+            box-sizing: border-box;
+            gap: 10px;
+            justify-content: space-around;
+        }
+
+        .panel {
+            background-color: #f3f3f3;
+            border: 3px solid #000;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+        }
+
+        h3 { margin: 0 0 8px 0; font-size: 14px; text-transform: uppercase; }
+
+        /* CHAT */
+        .chat-panel { flex: 1.5; }
+        #chat-logs {
+            flex-grow: 1;
+            background: white;
+            border: 1px solid #ccc;
+            overflow-y: auto;
+            font-size: 11px;
+            padding: 5px;
+            margin-bottom: 5px;
+        }
+        .error-msg { color: red; font-weight: bold; margin-bottom: 2px; }
+        #chat-input { width: 100%; border-radius: 5px; border: 1px solid #aaa; padding: 5px; box-sizing: border-box;}
+
+        /* INVENTAIRE */
+        .inv-panel { flex: 2; }
+        .tabs { display: flex; gap: 2px; margin-bottom: 5px; }
+        .tab { background: #6da7e2; color: white; padding: 2px 8px; font-size: 10px; border: 1px solid #000; cursor: pointer; border-radius: 4px;}
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 4px;
+        }
+        .slot {
+            width: 35px; height: 35px;
+            background: #d9d9d9;
+            border: 2px solid #999;
+            border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .slot.active { border-color: #4CAF50; background: #fff; }
+
+        /* STATS & BOUTONS */
+        .stats-panel { flex: 1.2; gap: 5px; }
+        .stat-card {
+            background: #62a2e4; color: white;
+            padding: 5px; border-radius: 6px; font-size: 11px;
+            border: 1px solid #2e5a8a;
+        }
+        .btn-group { flex: 0.8; display: flex; flex-direction: column; gap: 4px; }
+        button {
+            border: 2px solid #000; border-radius: 8px;
+            padding: 8px; font-weight: bold; cursor: pointer; color: white;
+            text-shadow: 1px 1px black;
+        }
+        .btn-yellow { background: #ffcc00; }
+        .btn-blue { background: #4a90e2; }
+        .btn-red { background: #e74c3c; }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-container">
+        <div class="panel chat-panel">
+            <h3>Chat (joueurs autours)</h3>
+            <div id="chat-logs">
+                <div class="error-msg">[Erreur] Anticheat: Mouvement invalide (NoClip).</div>
+                <div class="error-msg">[Erreur] Anticheat: Mouvement invalide (NoClip).</div>
+                <div class="error-msg">[Erreur] Anticheat: Mouvement anormal (Speed hack).</div>
+            </div>
+            <input type="text" id="chat-input" placeholder="Tapez un message ou /help">
+        </div>
+
+        <div class="panel inv-panel">
+            <div class="tabs">
+                <div class="tab">BLOCS</div>
+                <div class="tab" style="background:#aaa">GADGETS</div>
+                <div class="tab" style="background:#aaa">POTIONS</div>
+            </div>
+            <div class="grid" id="inventory-grid">
+                </div>
+        </div>
+
+        <div class="panel stats-panel">
+            <div class="stat-card" style="background:#4a90e2">VOS POINTS: 0</div>
+            <div class="stat-card" style="background:#2ecc71">EN LIGNE: 249</div>
+            <div class="stat-card" style="background:#9b59b6">DÉPENSÉ: 0€</div>
+            <div class="stat-card" style="background:#f1c40f">ARGENT RÉCOLTÉ: 0€</div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn-yellow">BOUTIQUE</button>
+            <button class="btn-blue">RETOUR</button>
+            <button class="btn-blue">RENOMMER</button>
+            <button class="btn-red">QUITTER</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Redimensionnement
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight - 260;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Données du joueur
+        const player = {
+            x: window.innerWidth / 2,
+            y: window.innerHeight / 2 - 130,
+            speed: 4,
+            name: "Athenox",
+            color: "#d2b48c"
+        };
+
+        // PNJ (comme sur ton image)
+        const players = [
+            { x: player.x + 80, y: player.y + 10, name: "keke", color: "#d2b48c" },
+            { x: player.x + 180, y: player.y - 60, name: "Rersani", color: "#d2b48c" }
+        ];
+
+        // Contrôles
+        const keys = {};
+        window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+        window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+        // Générer grille inventaire
+        const grid = document.getElementById('inventory-grid');
+        for(let i=0; i<24; i++) {
+            const slot = document.createElement('div');
+            slot.className = 'slot';
+            if(i === 0) slot.innerHTML = "🪨";
+            if(i === 1) slot.innerHTML = "⏳";
+            grid.appendChild(slot);
+        }
+
+        function drawPlayer(p, isMain) {
+            // Pseudo
+            ctx.fillStyle = "black";
+            ctx.font = "bold 14px Arial";
+            ctx.textAlign = "center";
+            ctx.fillText(p.name, p.x + 15, p.y - 10);
+
+            // Corps (Style Pixel Art simplifié)
+            ctx.fillStyle = "#5c4033"; // Cheveux
+            ctx.fillRect(p.x + 5, p.y, 20, 5);
+            ctx.fillStyle = p.color; // Visage
+            ctx.fillRect(p.x + 5, p.y + 5, 20, 10);
+            ctx.fillStyle = "white"; // T-shirt
+            ctx.fillRect(p.x + 5, p.y + 15, 20, 15);
+            ctx.fillStyle = "#333"; // Pantalon
+            ctx.fillRect(p.x + 5, p.y + 30, 20, 10);
+        }
+
+        function loop() {
+            // Déplacement
+            if (keys['z'] || keys['arrowup']) player.y -= player.speed;
+            if (keys['s'] || keys['arrowdown']) player.y += player.speed;
+            if (keys['q'] || keys['arrowleft']) player.x -= player.speed;
+            if (keys['d'] || keys['arrowright']) player.x += player.speed;
+
+            // Rendu
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Dessiner les autres
+            players.forEach(p => drawPlayer(p, false));
+            
+            // Dessiner le joueur local
+            drawPlayer(player, true);
+
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+</html>
